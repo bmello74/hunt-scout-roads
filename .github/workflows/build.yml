@@ -1,0 +1,20 @@
+# Builds the road data for one part of the country and puts it under Releases. Change build.txt to start one: part and set number,
+# for example "west 1". Nothing uses a new set until it is listed in now.json.
+name: Build road data
+on:
+  push: { branches: [main], paths: [build.txt] }
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1; free -g | head -2
+          pip install -q pyvalhalla==3.9.3
+          read PART N < build.txt; echo "PART=$PART" >> $GITHUB_ENV; echo "SET=$PART$N" >> $GITHUB_ENV
+          curl -sSfL --retry 5 --retry-all-errors -C - -o part.osm.pbf "https://download.geofabrik.de/north-america/us-$PART-latest.osm.pbf"; ls -la part.osm.pbf
+      - run: python build.py part.osm.pbf "$SET" out && ls -la out && df -h / | tail -1
+      - run: gh release create "$SET" out/* --title "$SET" --notes "Road data from OpenStreetMap contributors, Open Database License. Built $(date -u +%F)."
+        env: { GH_TOKEN: '${{ github.token }}' }
